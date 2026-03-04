@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>💣 لعبة الكذابين</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0d1117;color:#eaeaea;font-family:'Segoe UI',sans-serif;min-height:100vh}
+.screen{display:none;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;padding:20px;gap:15px}
+.screen.active{display:flex}
+h1{font-size:2.2em;color:#e94560;text-align:center}
+.btn{background:#e94560;color:#fff;border:none;padding:14px 30px;border-radius:12px;font-size:1em;cursor:pointer;width:100%;max-width:300px;transition:.2s}
+.btn:hover{background:#c0392b}
+.btn.green{background:#00b894}
+.btn.blue{background:#0984e3}
+.btn.gray{background:#636e72}
+.card{background:#1e2d40;border:2px solid #2d3e50;border-radius:12px;padding:12px 18px;font-size:1.1em;cursor:pointer;transition:.2s;text-align:center;min-width:70px}
+.card:hover{border-color:#e94560;background:#2d3e50}
+.card.selected{border-color:#f0a500;background:#2d1a00;color:#f0a500}
+.card.joker{border-color:#00b894;color:#00b894}
+.bomb-container{display:flex;flex-direction:column;align-items:center;gap:10px}
+.bomb{font-size:4em;animation:shake 0.5s infinite alternate}
+@keyframes shake{0%{transform:rotate(-3deg)}100%{transform:rotate(3deg)}}
+.wires{display:flex;gap:15px;justify-content:center}
+.wire{width:12px;height:60px;border-radius:6px;transition:.3s}
+.wire.r{background:#e74c3c}
+.wire.y{background:#f1c40f}
+.wire.b{background:#3498db}
+.wire.cut{background:#444;opacity:0.3;position:relative}
+.wire.cut::after{content:'✂';position:absolute;top:-20px;left:50%;transform:translateX(-50%);font-size:1.2em}
+.players-area{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;width:100%}
+.player-card{background:#161b22;border:2px solid #30363d;border-radius:12px;padding:12px;text-align:center;min-width:120px;transition:.3s}
+.player-card.active{border-color:#f0a500;background:#1a1500}
+.player-card.eliminated{opacity:0.4;border-color:#444}
+.hand-area{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;padding:10px}
+.action-btns{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.round-type{font-size:1.5em;background:#1e2d40;padding:10px 20px;border-radius:10px;color:#f0a500;font-weight:bold}
+.msg{background:#161b22;border-radius:10px;padding:12px 20px;text-align:center;font-size:0.95em;color:#8b949e;max-width:400px}
+.msg.alert{color:#e94560;background:#1a0808}
+.msg.success{color:#00b894;background:#001a14}
+input{background:#161b22;border:2px solid #30363d;color:#eaeaea;padding:10px;border-radius:8px;width:100%;max-width:300px;font-size:1em;text-align:center}
+select{background:#161b22;border:2px solid #30363d;color:#eaeaea;padding:10px;border-radius:8px;width:100%;max-width:300px;font-size:1em}
+.title-emoji{font-size:3em}
+.counter{font-size:0.85em;color:#8b949e}
+</style>
+</head>
+<body>
+
+<!-- شاشة البداية -->
+<div class="screen active" id="screen-home">
+  <div class="title-emoji">💣</div>
+  <h1>لعبة الكذابين</h1>
+  <p class="msg">لعبة استراتيجية اجتماعية - كن ذكياً!</p>
+  <button class="btn" onclick="showSetup()">🎮 ابدأ اللعبة</button>
+</div>
+
+<!-- شاشة الإعداد -->
+<div class="screen" id="screen-setup">
+  <h1>⚙️ إعداد اللعبة</h1>
+  <label>عدد اللاعبين البشريين (1-4)</label>
+  <select id="human-count" onchange="updateNames()">
+    <option value="1">1 لاعب</option>
+    <option value="2" selected>2 لاعبين</option>
+    <option value="3">3 لاعبين</option>
+    <option value="4">4 لاعبين</option>
+  </select>
+  <div id="names-area"></div>
+  <label>لاعبو الكمبيوتر؟</label>
+  <select id="bot-count">
+    <option value="0">لا يوجد</option>
+    <option value="1">1 بوت</option>
+    <option value="2">2 بوت</option>
+    <option value="3">3 بوت</option>
+  </select>
+  <button class="btn green" onclick="startGame()">🚀 ابدأ!</button>
+  <button class="btn gray" onclick="showScreen('screen-home')">↩ رجوع</button>
+</div>
+
+<!-- شاشة اللعب -->
+<div class="screen" id="screen-game">
+  <div class="round-type" id="round-type-display">نوع الجولة: ☀️ شمس</div>
+  
+  <div class="players-area" id="players-area"></div>
+  
+  <div class="msg" id="game-msg">دورك!</div>
+  
+  <div id="hand-section">
+    <p class="counter" id="hand-label">بطاقاتك:</p>
+    <div class="hand-area" id="hand-area"></div>
+    <p class="counter" id="selected-count">اختر 1-3 بطاقات</p>
+  </div>
+  
+  <div class="action-btns" id="action-btns">
+    <button class="btn green" id="btn-play" onclick="playCards()">▶ العب</button>
+    <button class="btn blue" id="btn-challenge" onclick="challenge()" style="display:none">🔍 استجواب</button>
+    <button class="btn gray" id="btn-pass" onclick="passTurn()" style="display:none">⏭ مواصلة</button>
+  </div>
+</div>
+
+<!-- شاشة النهاية -->
+<div class="screen" id="screen-end">
+  <div class="title-emoji" id="end-emoji">🏆</div>
+  <h1 id="end-title">انتهت اللعبة!</h1>
+  <p class="msg" id="end-msg"></p>
+  <button class="btn green" onclick="restartGame()">🔄 العب مجدداً</button>
+  <button class="btn gray" onclick="showScreen('screen-home')">🏠 الرئيسية</button>
+</div>
+
+<script>
+// ===== البيانات =====
+const CARD_TYPES = ['☀️ شمس', '🌙 قمر', '⭐ نجم', '🌸 زهرة'];
+const JOKER = '🃏 جوكر';
+
+let game = {};
+
+// ===== مساعدات =====
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function createDeck(size) {
+  let deck = [JOKER];
+  while (deck.length < size) {
+    deck.push(CARD_TYPES[Math.floor(Math.random() * CARD_TYPES.length)]);
+  }
+  return shuffle(deck);
+}
+
+// ===== الإعداد =====
+function showSetup() {
+  showScreen('screen-setup');
+  updateNames();
+}
+
+function updateNames() {
+  const count = parseInt(document.getElementById('human-count').value);
+  const area = document.getElementById('names-area');
+  area.innerHTML = '';
+  for (let i = 0; i < count; i++) {
+    area.innerHTML += `<input placeholder="اسم اللاعب ${i+1}" id="name-${i}" value="لاعب ${i+1}" style="margin:4px auto;display:block">`;
+  }
+}
+
+function startGame() {
+  const humanCount = parseInt(document.getElementById('human-count').value);
+  const botCount = parseInt(document.getElementById('bot-count').value);
+  const total = humanCount + botCount;
+  
+  if (total < 2) { alert('يجب أن يكون هناك لاعبان على الأقل!'); return; }
+  if (total > 4) { alert('الحد الأقصى 4 لاعبين!'); return; }
+  
+  const deckSize = total === 2 ? 10 : 5;
+  
+  game.players = [];
+  for (let i = 0; i < humanCount; i++) {
+    const name = document.getElementById(`name-${i}`).value || `لاعب ${i+1}`;
+    game.players.push({ name, isBot: false, hand: createDeck(deckSize), wires: 3, eliminated: false });
+  }
+  for (let i = 0; i < botCount; i++) {
+    game.players.push({ name: `🤖 بوت ${i+1}`, isBot: true, hand: createDeck(deckSize), wires: 3, eliminated: false });
+  }
+  
+  game.currentIdx = 0;
+  game.roundType = CARD_TYPES[Math.floor(Math.random() * CARD_TYPES.length)];
+  game.lastPlay = null;
+  game.lastPlayerIdx = null;
+  game.waitingForResponse = false;
+  game.selected = [];
+  
+  showScreen('screen-game');
+  renderGame();
+  
+  // إذا كان أول لاعب بوت
+  if (game.players[game.currentIdx].isBot) {
+    setTimeout(botTurn, 1500);
+  }
+}
+
+// ===== العرض =====
+function renderGame() {
+  const p = game.players[game.currentIdx];
+  
+  document.getElementById('round-type-display').textContent = `نوع الجولة: ${game.roundType}`;
+  
+  // عرض اللاعبين
+  const area = document.getElementById('players-area');
+  area.innerHTML = game.players.map((pl, i) => `
+    <div class="player-card ${i === game.currentIdx ? 'active' : ''} ${pl.eliminated ? 'eliminated' : ''}">
+      <div>${pl.name}</div>
+      <div class="wires">
+        ${[0,1,2].map(w => `<div class="wire ${['r','y','b'][w]} ${w >= pl.wires ? 'cut' : ''}"></div>`).join('')}
+      </div>
+      <div class="counter">${pl.hand.length} بطاقة</div>
+    </div>
+  `).join('');
+  
+  // رسالة الحالة
+  const msgEl = document.getElementById('game-msg');
+  
+  if (game.waitingForResponse) {
+    const lastPl = game.players[game.lastPlayerIdx];
+    msgEl.textContent = `${lastPl.name} وضع ${game.lastPlay.count} بطاقة - هل تستجوب؟`;
+    msgEl.className = 'msg alert';
+  } else {
+    msgEl.textContent = `دور ${p.name} - ضع بطاقاتك`;
+    msgEl.className = 'msg';
+  }
+  
+  // عرض اليد
+  const handArea = document.getElementById('hand-area');
+  const handLabel = document.getElementById('hand-label');
+  const handSection = document.getElementById('hand-section');
+  
+  if (p.isBot) {
+    handSection.style.display = 'none';
+  } else {
+    handSection.style.display = 'block';
+    handLabel.textContent = `بطاقاتك (${p.name}):`;
+    handArea.innerHTML = p.hand.map((card, i) => `
+      <div class="card ${card === JOKER ? 'joker' : ''} ${game.selected.includes(i) ? 'selected' : ''}" 
+           onclick="toggleCard(${i})">${card}</div>
+    `).join('');
+  }
+  
+  document.getElementById('selected-count').textContent = `محددة: ${game.selected.length}/3`;
+  
+  // أزرار الأكشن
+  const btnPlay = document.getElementById('btn-play');
+  const btnChallenge = document.getElementById('btn-challenge');
+  const btnPass = document.getElementById('btn-pass');
+  
+  if (game.waitingForResponse && !p.isBot) {
+    btnPlay.style.display = 'none';
+    btnChallenge.style.display = 'block';
+    btnPass.style.display = 'block';
+  } else if (!p.isBot) {
+    btnPlay.style.display = 'block';
+    btnChallenge.style.display = 'none';
+    btnPass.style.display = 'none';
+  } else {
+    btnPlay.style.display = 'none';
+    btnChallenge.style.display = 'none';
+    btnPass.style.display = 'none';
+  }
+}
+
+function toggleCard(i) {
+  if (game.waitingForResponse) return;
+  const idx = game.selected.indexOf(i);
+  if (idx === -1) {
+    if (game.selected.length < 3) game.selected.push(i);
+  } else {
+    game.selected.splice(idx, 1);
+  }
+  renderGame();
+}
+
+// ===== منطق اللعب =====
+function playCards() {
+  const p = game.players[game.currentIdx];
+  if (game.selected.length === 0) {
+    document.getElementById('game-msg').textContent = '⚠️ اختر بطاقة واحدة على الأقل!';
+    return;
+  }
+  
+  const playedCards = game.selected.map(i => p.hand[i]);
+  game.lastPlay = { cards: playedCards, count: playedCards.length, playerIdx: game.currentIdx };
+  game.lastPlayerIdx = game.currentIdx;
+  
+  // إزالة البطاقات من اليد
+  game.selected.sort((a,b) => b-a).forEach(i => p.hand.splice(i, 1));
+  game.selected = [];
+  
+  // إضافة بطاقات جديدة
+  while (p.hand.length < (game.players.length === 2 ? 10 : 5) && p.hand.length < 8) {
+    p.hand.push(Math.random() < 0.15 ? JOKER : CARD_TYPES[Math.floor(Math.random() * CARD_TYPES.length)]);
+  }
+  
+  // التحقق من فوز بالبطاقات
+  if (p.hand.length === 0) {
+    endGame(game.currentIdx, '🃏 انتهت بطاقاتك - فزت!');
+    return;
+  }
+  
+  // الانتقال للاعب التالي للرد
+  nextPlayer();
+  game.waitingForResponse = true;
+  renderGame();
+  
+  if (game.players[game.currentIdx].isBot) {
+    setTimeout(botResponseTurn, 1500);
+  }
+}
+
+function challenge() {
+  // استجواب
+  const lastCards = game.lastPlay.cards;
+  const roundType = game.roundType;
+  
+  // هل كان صادقاً؟ (البطاقات من النوع الصحيح أو جوكر)
+  const honest = lastCards.every(c => c === roundType || c === JOKER);
+  
+  if (honest) {
+    // المستجوب يخسر سلكاً
+    loseWire(game.currentIdx, `${game.players[game.lastPlayerIdx].name} كان صادقاً! خسرت سلكاً 💥`);
+  } else {
+    // اللاعب الكاذب يخسر سلكاً
+    loseWire(game.lastPlayerIdx, `${game.players[game.lastPlayerIdx].name} كان كاذباً! خسر سلكاً 💥`);
+  }
+}
+
+function passTurn() {
+  game.waitingForResponse = false;
+  // تغيير نوع الجولة أحياناً
+  if (Math.random() < 0.3) {
+    game.roundType = CARD_TYPES[Math.floor(Math.random() * CARD_TYPES.length)];
+  }
+  renderGame();
+  
+  if (game.players[game.currentIdx].isBot) {
+    setTimeout(botTurn, 1200);
+  }
+}
+
+function loseWire(playerIdx, msg) {
+  game.players[playerIdx].wires--;
+  game.waitingForResponse = false;
+  
+  // تغيير نوع الجولة
+  game.roundType = CARD_TYPES[Math.floor(Math.random() * CARD_TYPES.length)];
+  
+  if (game.players[playerIdx].wires <= 0) {
+    game.players[playerIdx].eliminated = true;
+    const active = game.players.filter(p => !p.eliminated);
+    if (active.length === 1) {
+      endGame(game.players.indexOf(active[0]), `💣 ${game.players[playerIdx].name} انفجرت قنبلته!`);
+      return;
+    }
+    // اختيار اللاعب التالي بعد الخروج
+    while (game.players[game.currentIdx].eliminated) {
+      game.currentIdx = (game.currentIdx + 1) % game.players.length;
+    }
+    document.getElementById('game-msg').textContent = `💥 ${game.players[playerIdx].name} خرج من اللعبة!`;
+    setTimeout(() => { renderGame(); if (game.players[game.currentIdx].isBot) setTimeout(botTurn, 1500); }, 1500);
+  } else {
+    document.getElementById('game-msg').textContent = msg;
+    setTimeout(() => { 
+      if (!checkWin()) {
+        renderGame();
+        if (game.players[game.currentIdx].isBot) setTimeout(botTurn, 1500);
+      }
+    }, 1500);
+  }
+}
+
+function checkWin() {
+  const active = game.players.filter(p => !p.eliminated);
+  if (active.length === 1) {
+    endGame(game.players.indexOf(active[0]), '');
+    return true;
+  }
+  return false;
+}
+
+function nextPlayer() {
+  do {
+    game.currentIdx = (game.currentIdx + 1) % game.players.length;
+  } while (game.players[game.currentIdx].eliminated);
+}
+
+// ===== ذكاء البوت =====
+function botTurn() {
+  if (!game.players[game.currentIdx].isBot) return;
+  const p = game.players[game.currentIdx];
+  
+  // البوت يختار بطاقاته
+  const matching = p.hand.filter(c => c === game.roundType || c === JOKER);
+  const count = Math.min(3, Math.floor(Math.random() * 3) + 1, p.hand.length);
+  
+  // يكذب أحياناً
+  const willLie = matching.length === 0 || (Math.random() < 0.25 && p.hand.length > count);
+  
+  game.lastPlay = { cards: p.hand.splice(0, count), count, playerIdx: game.currentIdx };
+  game.lastPlayerIdx = game.currentIdx;
+  
+  // إضافة بطاقات جديدة للبوت
+  while (p.hand.length < 5) {
+    p.hand.push(Math.random() < 0.15 ? JOKER : CARD_TYPES[Math.floor(Math.random() * CARD_TYPES.length)]);
+  }
+  
+  if (p.hand.length === 0) {
+    endGame(game.currentIdx, '🃏 البوت انتهت بطاقاته - فاز!');
+    return;
+  }
+  
+  nextPlayer();
+  game.waitingForResponse = true;
+  renderGame();
+  
+  if (game.players[game.currentIdx].isBot) {
+    setTimeout(botResponseTurn, 1500);
+  }
+}
+
+function botResponseTurn() {
+  if (!game.players[game.currentIdx].isBot) return;
+  
+  // البوت يقرر الاستجواب بناءً على الاحتمالية
+  const shouldChallenge = Math.random() < 0.4; // 40% احتمال استجواب
+  
+  if (shouldChallenge) {
+    document.getElementById('game-msg').textContent = `${game.players[game.currentIdx].name} يستجوب! 🔍`;
+    setTimeout(challenge, 1000);
+  } else {
+    document.getElementById('game-msg').textContent = `${game.players[game.currentIdx].name} يواصل ⏭`;
+    setTimeout(passTurn, 1000);
+  }
+}
+
+// ===== النهاية =====
+function endGame(winnerIdx, reason) {
+  const winner = game.players[winnerIdx];
+  document.getElementById('end-emoji').textContent = winner.isBot ? '🤖' : '🏆';
+  document.getElementById('end-title').textContent = `فاز ${winner.name}!`;
+  document.getElementById('end-msg').textContent = reason || '🎉 مبروك للفائز!';
+  showScreen('screen-end');
+}
+
+function restartGame() {
+  showScreen('screen-setup');
+  updateNames();
+}
+
+// تهيئة الأسماء
+updateNames();
+</script>
+</body>
+</html>
